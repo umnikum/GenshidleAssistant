@@ -1,3 +1,5 @@
+#!/usr/bin/env python3.12
+
 from collections import Counter
 import tkinter as tk
 from tkinter import ttk
@@ -10,7 +12,7 @@ class Character:
         if len(parts) < 6:
             print('insufficient parameters: ', parts)
         else:
-            self.name = parts[0]
+            self.name = parts[0].replace('_', ' ')
             self.rarity = int(parts[1])
             self.element = parts[2]
             self.weapon = parts[3]
@@ -182,47 +184,65 @@ class ValueButton:
 class RarityButton:
     def __init__(self, root):
         self.root = root
-        self.texts = [None, 4, 5]
-        self.colors = ["gray", "green", "green"]
-        self.current_index = 0
+        self.state = None
         self.name = 'rarity'
-        self.button = tk.Button(
-                root,
-                text='None',
+        self.frame = tk.Frame(root)
+        self.button_4 = tk.Button(
+                self.frame,
+                text='4',
                 font=font_style,
-                width=5,
+                width=3,
                 height=2,
-                bg=self.colors[self.current_index],
+                bg="gray",
                 fg="black",
-                activebackground=self.colors[self.current_index],
-                command = self.execute
+                activebackground="gray",
+                command = self.press_4
         )
-    
-    def switch_colour(self):
-        self.current_index = (self.current_index + 1) % len(self.colors)
-        new_color = self.colors[self.current_index]
-        self.button.config(
-            text=str(self.texts[self.current_index]),
-            bg=new_color,
-            activebackground=new_color
+        self.button_5 = tk.Button(
+                self.frame,
+                text='5',
+                font=font_style,
+                width=3,
+                height=2,
+                bg="gray",
+                fg="black",
+                activebackground="gray",
+                command = self.press_5
         )
-        self.button.config(fg="black" if self.current_index == 0 else "white")
-
+        self.button_4.pack(side=tk.LEFT)
+        self.button_5.pack(side=tk.LEFT)
+    def press_4(self):
+        match(self.state):
+            case None | 5:
+                self.state = 4
+                self.button_4.config(fg="white", bg='green', activebackground='green')
+                self.button_5.config(fg="white", bg='red', activebackground='red')
+            case 4:
+                self.state = None
+                self.button_4.config(fg="black", bg='gray', activebackground='gray')
+                self.button_5.config(fg="black", bg='gray', activebackground='gray')
+        self.execute()
+    def press_5(self):
+        match(self.state):
+            case None | 4:
+                self.state = 5
+                self.button_5.config(fg="white", bg='green', activebackground='green')
+                self.button_4.config(fg="white", bg='red', activebackground='red')
+            case 5:
+                self.state = None
+                self.button_5.config(fg="black", bg='gray', activebackground='gray')
+                self.button_4.config(fg="black", bg='gray', activebackground='gray')
+        self.execute()
     def execute(self):
-        self.switch_colour()
-        if self.current_index==0:
+        if self.state is None:
             engine.reset(self.name)
         else:
-            engine.set(self.name, self.current_index+3)
+            engine.set(self.name, self.state)
 
     def reset(self):
-        self.current_index = 0
-        self.button.config(
-        	text="None",
-            bg="gray",
-            activebackground="gray",
-            fg="black"
-        )
+        self.state = None
+        self.button_4.config(fg="black", bg='gray', activebackground='gray')
+        self.button_5.config(fg="black", bg='gray', activebackground='gray')
         engine.reset(self.name)
 
 class RangeSlider:
@@ -305,7 +325,37 @@ class RangeSlider:
         self.current_max.set(self.max_val)
         self.update_positions()
 
-
+class ValueTable:
+    def __init__(self, root, data, rattr:str, cattr:str, rheight=20, cwidth=120):
+        self.r_val = sorted(list(set(getattr(val, rattr.lower()) for val in data)))
+        self.c_val = sorted(list(set(getattr(val, cattr.lower()) for val in data)))
+        self.data = [[[item for item in data if getattr(item, rattr.lower())==row and getattr(item, cattr.lower())==col] for col in self.c_val] for row in self.r_val]
+        
+        self.canvas = tk.Canvas(root, bg="white", highlightthickness=0)
+        self.objects = [self.canvas.create_rectangle(cwidth*(i+1), 0, cwidth*(i+2), rheight) for i in range(len(self.c_val))]
+        for x in range(len(self.c_val)):
+            self.objects.append(self.canvas.create_text(cwidth*(x+1)+cwidth//2, rheight//2, text=self.c_val[x]))
+        y_cumulative_offset = 0
+        for y in range(len(self.r_val)):
+            max_items = max(len(self.data[y][x]) for x in range(len(self.c_val)))
+            self.objects.append(self.canvas.create_rectangle(0, (y+1)*rheight+y_cumulative_offset, cwidth, (y+1+max_items)*rheight+y_cumulative_offset))
+            self.objects.append(self.canvas.create_text(cwidth//2, (y+2)*rheight - rheight//2+y_cumulative_offset, text=self.r_val[y]))
+            for x in range(len(self.c_val)):
+                self.objects.append(self.canvas.create_rectangle(cwidth*(x+1), (y+1)*rheight+y_cumulative_offset, cwidth*(x+2), (y+1+max_items)*rheight+y_cumulative_offset))
+                items = self.data[y][x]
+                for i in range(len(items)):
+                    self.objects.append(self.canvas.create_text(cwidth*(x+1)+cwidth//2, (y+2+i)*rheight - rheight//2+y_cumulative_offset, text=items[i]))
+            y_cumulative_offset += (max_items-1)*rheight
+        height, width = rheight*(len(self.r_val)+1)+y_cumulative_offset, cwidth*(len(self.c_val)+1)
+        self.canvas.config(height=height, width=width, scrollregion=(0,0,width,height))
+        self.v_scrollbar = tk.Scrollbar(self.canvas, orient="vertical", command=self.canvas.yview)
+        self.h_scrollbar = tk.Scrollbar(self.canvas, orient="horizontal", command=self.canvas.xview)
+        self.v_scrollbar.pack(side="right", fill="y")
+        self.h_scrollbar.pack(side="bottom", fill="x")
+        self.canvas.config(xscrollcommand=self.h_scrollbar.set, yscrollcommand=self.v_scrollbar.set)
+        self.canvas.pack(side="left",expand=True,fill="both")
+        
+        
 class GUI:
     def __init__(self):
         self.root = tk.Tk()
@@ -358,7 +408,7 @@ class GUI:
             height=2,
             command=self.refresh_tabs
         )
-        self.aggregation_frame.rarity.button.pack(side=tk.LEFT, padx=10)
+        self.aggregation_frame.rarity.frame.pack(side=tk.LEFT, padx=10)
         self.aggregation_frame.slider.canvas.pack(side=tk.LEFT, padx=10)
         self.aggregation_frame.reset.pack(side=tk.LEFT, padx=10)
         self.aggregation_frame.search.pack(side=tk.LEFT, padx=10)
@@ -375,60 +425,11 @@ class GUI:
     def refresh_tabs(self):
         for tab in self.notebook.tabs():
             self.notebook.forget(tab)
-        for row_attr, col_attr, sort_attr in self.tab_configs:
-            self.create_pair_tab(row_attr, col_attr, sort_attr)
-        
-    def create_pair_tab(self, row_attr: str, col_attr: str, cell_sort_attr: str):
         items = engine.collect()
-        tab = ttk.Frame(self.notebook)
-        self.notebook.add(tab, text=f"{row_attr} × {col_attr}")
+        for row_attr, col_attr, sort_attr in self.tab_configs:
+            tab = ValueTable(self.notebook, items, row_attr, col_attr)
+            self.notebook.add(tab.canvas, text=f"{row_attr} × {col_attr}")
 
-        row_values = sorted(list(set(getattr(item, row_attr.lower()) for item in items)))
-        col_values = sorted(list(set(getattr(item, col_attr.lower()) for item in items)))
-
-        table_data = defaultdict(lambda: defaultdict(list))
-        for item in items:
-            r_val = getattr(item, row_attr.lower())
-            c_val = getattr(item, col_attr.lower())
-            table_data[r_val][c_val].append(item)
-
-        columns = ["Row Header"] + col_values
-        tree = ttk.Treeview(tab, columns=columns, show="headings", height=25)
-
-        style = ttk.Style()
-        style.configure("Treeview", rowheight=78)
-        style.configure("Treeview.Heading", font=("Arial", 10, "bold"))
-
-        tree.heading("Row Header", text=row_attr)
-        tree.column("Row Header", width=80, anchor="w", minwidth=70)
-        
-        for col in col_values:
-            tree.heading(col, text=col)
-            tree.column(col, width=205, anchor="center", minwidth=190)
-
-        for r_val in row_values:
-            values = [r_val]
-            for c_val in col_values:
-                cell_items = table_data[r_val][c_val]
-                
-                if cell_items:
-                    cell_items.sort(key=lambda x: getattr(x, cell_sort_attr.lower()))
-                    cell_text = "\n".join([f"{item.name}" for item in cell_items])
-                else:
-                    cell_text = ""
-                
-                values.append(cell_text)
-            
-            tree.insert("", "end", values=values)
-
-        v_scrollbar = ttk.Scrollbar(tab, orient="vertical", command=tree.yview)
-        h_scrollbar = ttk.Scrollbar(tab, orient="horizontal", command=tree.xview)
-        tree.configure(yscrollcommand=v_scrollbar.set, xscrollcommand=h_scrollbar.set)
-
-        tree.pack(side="left", fill="both", expand=True)
-        v_scrollbar.pack(side="right", fill="y")
-        h_scrollbar.pack(side="bottom", fill="x")
-    
     def reset_all(self):
         for button in self.weapon_frame.buttons:
             button.reset()
@@ -439,6 +440,7 @@ class GUI:
         self.aggregation_frame.rarity.reset()
         self.aggregation_frame.slider.reset()
         engine.reset('All')
+        self.refresh_tabs()
 
     def run(self):
         self.root.mainloop()
